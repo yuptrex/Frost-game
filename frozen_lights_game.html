@@ -1,0 +1,244 @@
+<!DOCTYPE html><html>
+<head>
+<meta charset="UTF-8" />
+<title>Frozen Lights Battle</title>
+<style>
+  body {
+    margin: 0;
+    background: #0a0f1c;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+  }
+  #gameCanvas {
+    background: linear-gradient(#112233, #220000);
+    display: block;
+    margin: 0 auto;
+  }
+  #ui {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    color: white;
+    font-family: Arial;
+    font-size: 20px;
+  }
+  #battleBtn {
+    position: absolute;
+    top: 10px;
+    right: 20px;
+    padding: 12px 20px;
+    font-size: 18px;
+    border-radius: 10px;
+  }
+  #joyBase {
+    position: absolute;
+    bottom: 40px;
+    left: 40px;
+    width: 140px;
+    height: 140px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 50%;
+  }
+  #joyStick {
+    position: absolute;
+    bottom: 40px;
+    left: 40px;
+    width: 60px;
+    height: 60px;
+    margin: 40px;
+    background: rgba(255,255,255,0.3);
+    border-radius: 50%;
+  }
+  #fireBtn {
+    position: absolute;
+    bottom: 60px;
+    right: 50px;
+    width: 120px;
+    height: 120px;
+    background: rgba(255,100,100,0.3);
+    border-radius: 50%;
+  }
+</style>
+</head>
+<body><div id="ui">
+  Frost HP: <span id="frostHP">100</span><br>
+  Fire HP: <span id="fireHP">100</span>
+</div>
+<button id="battleBtn">Battle</button>
+<div id="joyBase"></div>
+<div id="joyStick"></div>
+<div id="fireBtn"></div><canvas id="gameCanvas" width="900" height="520"></canvas>
+
+<script>
+const canvas=document.getElementById("gameCanvas");
+const ctx=canvas.getContext("2d");
+const frostHP_UI=document.getElementById("frostHP");
+const fireHP_UI=document.getElementById("fireHP");
+const joyBase=document.getElementById("joyBase");
+const joyStick=document.getElementById("joyStick");
+const fireBtn=document.getElementById("fireBtn");
+const battleBtn=document.getElementById("battleBtn");
+
+let frostMan={x:150,y:260,hp:100,speed:3,dx:0,dy:0};
+let fireMan={x:750,y:260,hp:100,speed:2,dx:0,dy:0};
+let bullets=[];
+let fireBullets=[];
+let autoFire=false;
+let battle=false;
+
+let obstacles=[
+  {x:350,y:150,w:40,h:200},
+  {x:500,y:80,w:50,h:180},
+  {x:450,y:330,w:80,h:120}
+];
+
+function resetBattle(){
+  frostMan.x=150; frostMan.y=260; frostMan.hp=100;
+  fireMan.x=750; fireMan.y=260; fireMan.hp=100;
+  bullets=[]; fireBullets=[];
+  frostHP_UI.textContent=frostMan.hp;
+  fireHP_UI.textContent=fireMan.hp;
+  battle=true;
+}
+
+battleBtn.onclick=()=>resetBattle();
+
+let joyActive=false;
+let joyStart={x:0,y:0};
+let joyPos={x:0,y:0};
+
+joyBase.addEventListener("touchstart",e=>{
+  joyActive=true;
+  let t=e.touches[0];
+  joyStart={x:t.clientX,y:t.clientY};
+});
+joBaseMove();
+function joBaseMove(){
+  joyBase.addEventListener("touchmove",e=>{
+    if(!joyActive)return;
+    let t=e.touches[0];
+    let dx=t.clientX-joyStart.x;
+    let dy=t.clientY-joyStart.y;
+    let dist=Math.sqrt(dx*dx+dy*dy);
+    let max=60;
+    if(dist>max){dx=dx/dist*max; dy=dy/dist*max;}
+    joyStick.style.transform=`translate(${dx}px,${dy}px)`;
+    frostMan.dx = dx/18;
+    frostMan.dy = dy/18;
+  });
+}
+
+joyBase.addEventListener("touchend",()=>{
+  joyActive=false;
+  joyStick.style.transform="translate(0px,0px)";
+  frostMan.dx=0; frostMan.dy=0;
+});
+
+fireBtn.addEventListener("touchstart",()=>{autoFire=true;});
+fireBtn.addEventListener("touchend",()=>{autoFire=false;});
+
+function shootFrost(){ bullets.push({x:frostMan.x+60,y:frostMan.y,w:10,h:4}); }
+function shootFire(){ fireBullets.push({x:fireMan.x-60,y:fireMan.y,w:10,h:4}); }
+
+let fireCooldown=0;
+let frostCooldown=0;
+
+function moveFireMan(){
+  if(!battle)return;
+  let dx=frostMan.x-fireMan.x;
+  let dy=frostMan.y-fireMan.y;
+  let dist=Math.hypot(dx,dy);
+  if(dist>40){
+    fireMan.dx=dx/dist*fireMan.speed;
+    fireMan.dy=dy/dist*fireMan.speed;
+    fireMan.x+=fireMan.dx;
+    fireMan.y+=fireMan.dy;
+  }
+}
+
+function update(){
+  if(!battle)return;
+
+  frostMan.x+=frostMan.dx*frostMan.speed;
+  frostMan.y+=frostMan.dy*frostMan.speed;
+
+  moveFireMan();
+
+  obstacles.forEach(o=>{
+    if(rectHit(frostMan,o))frostMan.x-=frostMan.dx*frostMan.speed;
+  });
+
+  if(autoFire && frostCooldown<=0){ shootFrost(); frostCooldown=12; }
+  frostCooldown--;
+
+  if(fireCooldown<=0){ shootFire(); fireCooldown=20; }
+  fireCooldown--;
+
+  bullets.forEach((b,i)=>{
+    b.x+=7;
+    if(hitObstacle(b)){ bullets.splice(i,1); return; }
+    if(circleHit(b,frostMan)){}
+    if(circleHit(b,fireMan)){
+      fireMan.hp-=4;
+      fireHP_UI.textContent=fireMan.hp;
+      bullets.splice(i,1);
+    }
+  });
+
+  fireBullets.forEach((b,i)=>{
+    b.x-=5;
+    if(hitObstacle(b)){ fireBullets.splice(i,1); return; }
+    if(circleHit(b,frostMan)){
+      frostMan.hp-=2;
+      frostHP_UI.textContent=frostMan.hp;
+      fireBullets.splice(i,1);
+    }
+  });
+
+  if(frostMan.hp<=0){ battle=false; alert("🔥 Fire Man Wins!"); }
+  if(fireMan.hp<=0){ battle=false; alert("❄ Frost Man Wins!"); }
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="#444";
+  obstacles.forEach(o=>ctx.fillRect(o.x,o.y,o.w,o.h));
+
+  ctx.fillStyle="#66ccff";
+  ctx.beginPath(); ctx.arc(frostMan.x,frostMan.y,20,0,Math.PI*2); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(frostMan.x+20,frostMan.y-10);
+  ctx.lineTo(frostMan.x+50,frostMan.y);
+  ctx.lineTo(frostMan.x+20,frostMan.y+10);
+  ctx.fill();
+  ctx.fillRect(frostMan.x+50,frostMan.y-5,35,10);
+
+  ctx.fillStyle="#ff4444";
+  ctx.beginPath(); ctx.arc(fireMan.x,fireMan.y,25,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle="#cc2222";
+  ctx.fillRect(fireMan.x-60,fireMan.y-6,40,12);
+
+  ctx.fillStyle="#bfe9ff";
+  bullets.forEach(b=>ctx.fillRect(b.x,b.y,b.w,b.h));
+
+  ctx.fillStyle="orange";
+  fireBullets.forEach(b=>ctx.fillRect(b.x,b.y,b.w,b.h));
+}
+
+function loop(){ update(); draw(); requestAnimationFrame(loop); }
+loop();
+
+function rectHit(c,o){
+  return c.x+20>o.x && c.x-20<o.x+o.w && c.y+20>o.y && c.y-20<o.y+o.h;
+}
+function circleHit(b,c){
+  let d=Math.hypot(b.x-c.x,b.y-c.y);
+  return d<25;
+}
+function hitObstacle(b){
+  return obstacles.some(o=> b.x<o.x+o.w && b.x+10>o.x && b.y<o.y+o.h && b.y+4>o.y );
+}
+</script></body>
+</html>
